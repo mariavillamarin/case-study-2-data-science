@@ -1,0 +1,205 @@
+---
+title: "Caso Práctico2"
+author: "Maria Villamarin"
+date: "2026-02-24"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+
+library(tidyverse)
+library(scales)
+library(dplyr)
+```
+
+```{r}
+# Creacion de dataframe a partir de csv ----
+
+df <- read.csv("Airbnb_Milan.csv", stringsAsFactors = FALSE)
+```
+
+```{r}
+# Crear un nuevo dataframe que contenga únicamente las siguientes columnas:“host_is_superhost”, “host_identity_verified”, “bathrooms”, “bedrooms”, “daily_price”, “security_deposit”, “minimum_nights”, “number_of_reviews”, “review_scores_rating” **** ----
+
+df_sel <- df %>%
+  select(
+    host_is_superhost,
+    host_identity_verified,
+    bathrooms,
+    bedrooms,
+    daily_price,
+    security_deposit,
+    minimum_nights,
+    number_of_reviews,
+    review_scores_rating
+  )
+```
+
+```{r}
+# Cambiar los factores de la variable “host_is_superhost” de 0, 1 a: “SI” y, “NO”. **** ----
+
+df_sel <- df_sel %>%
+  mutate(
+    host_is_superhost = recode(as.character(host_is_superhost),
+                               "1" = "SI",
+                               "0" = "NO",
+                               .default = NA_character_)
+  )
+
+table(df_sel$host_is_superhost, useNA = "ifany")
+```
+
+```{r}
+# Cambiar los factores de la variable “host_identity_verified” de 0, 1 a: “VERIFICA” y “NO VERIFICA”.**** ----
+
+df_sel <- df_sel %>%
+  mutate(
+    host_identity_verified = recode(as.character(host_identity_verified),
+                                    "1" = "VERIFICA",
+                                    "0" = "NO VERIFICA",
+                                    .default = NA_character_)
+  )
+
+table(df_sel$host_identity_verified, useNA = "ifany")
+```
+
+```{r}
+# Mostrar un resumen estadístico de los datos. **** ----
+
+summary(df_sel)
+```
+
+```{r}
+# Filtrar el dataset por apartamentos cuyo mínimo de noches sea igual o menor que siete. **** ----
+
+df_7nights <- df_sel %>%
+  filter(minimum_nights <= 7)
+
+nrow(df_7nights)
+```
+
+```{r}
+# Cuál es el precio medio por día de una habitación en función de si el anfitrión tiene verificado o no su perfil?**** ----
+
+precio_medio_por_verif <- df_7nights %>%
+  group_by(host_identity_verified) %>%
+  summarise(
+    n = n(),
+    precio_medio = mean(daily_price, na.rm = TRUE),
+    precio_mediana = median(daily_price, na.rm = TRUE)
+  ) %>%
+  arrange(desc(precio_medio))
+
+precio_medio_por_verif
+```
+
+```{r}
+# Quién tiene más número de reseñas, ¿un super host o no super host? **** ----
+
+reviews_por_superhost <- df_7nights %>%
+  group_by(host_is_superhost) %>%
+  summarise(
+    n = n(),
+    media_reviews = mean(number_of_reviews, na.rm = TRUE),
+    mediana_reviews = median(number_of_reviews, na.rm = TRUE)
+  ) %>%
+  arrange(desc(media_reviews))
+
+reviews_por_superhost
+```
+
+```{r}
+# Sobre la estadística anterior ¿quién tiene la puntuación media más alta? **** ----
+
+rating_por_superhost <- df_7nights %>%
+  group_by(host_is_superhost) %>%
+  summarise(
+    n = n(),
+    rating_medio = mean(review_scores_rating, na.rm = TRUE),
+    rating_mediana = median(review_scores_rating, na.rm = TRUE)
+  ) %>%
+  arrange(desc(rating_medio))
+
+rating_por_superhost
+```
+
+```{r}
+# Crea un vector categórico llamado “CATEGORÍA”, en función de que, si para la puntuación de las reseñas tiene de 0 a 49, sea “NO ACONSEJABLE”; de 50 a 75 sea “ESTÁNDAR”; y de 76 a 100 sea “TOP”. **** ----
+
+df_7nights <- df_7nights %>%
+  mutate(
+    CATEGORIA = case_when(
+      is.na(review_scores_rating) ~ NA_character_,
+      review_scores_rating >= 0  & review_scores_rating <= 49  ~ "NO ACONSEJABLE",
+      review_scores_rating >= 50 & review_scores_rating <= 75  ~ "ESTÁNDAR",
+      review_scores_rating >= 76 & review_scores_rating <= 100 ~ "TOP",
+      TRUE ~ NA_character_
+    )
+  )
+
+table(df_7nights$CATEGORIA, useNA = "ifany")
+```
+
+```{r}
+# Mostrar las frecuencias de la variable CATEGORÍA.**** ----
+
+freq_categoria <- df_7nights %>%
+  count(CATEGORIA, name = "frecuencia") %>%
+  mutate(porcentaje = frecuencia / sum(frecuencia, na.rm = TRUE))
+
+freq_categoria
+```
+
+```{r}
+# Obtener el histograma del precio por día. **** ----
+
+ggplot(df_7nights, aes(x = daily_price)) +
+  geom_histogram(bins = 40, na.rm = TRUE) +
+  labs(
+    title = "Histograma del precio por día (daily_price)",
+    x = "Precio por día",
+    y = "Frecuencia"
+  ) +
+  scale_x_continuous(labels = comma)
+```
+
+```{r}
+# Estudiar la relación entre los dormitorios y baños de forma gráfica. **** ----
+
+ggplot(df_7nights, aes(x = bedrooms, y = bathrooms)) +
+  geom_point(alpha = 0.4, na.rm = TRUE) +
+  labs(
+    title = "Relación entre dormitorios y baños",
+    x = "Dormitorios (bedrooms)",
+    y = "Baños (bathrooms)"
+  )
+```
+
+```{r}
+# Mostrar un histograma del número de reseñas en función de si es un usuario verificado o no. **** ----
+
+ggplot(df_7nights, aes(x = number_of_reviews)) +
+  geom_histogram(bins = 40, na.rm = TRUE) +
+  facet_wrap(~ host_identity_verified) +
+  labs(
+    title = "Histograma de reseñas según verificación",
+    x = "Número de reseñas",
+    y = "Frecuencia"
+  )
+```
+
+```{r}
+# Mostrar un histograma por cada valor de “CATEGORÍA” en el que se enseñe la cuantía del depósito de seguridad en función de si el anfitrión es super host o no. **** ----
+
+ggplot(df_7nights, aes(x = security_deposit, fill = host_is_superhost)) +
+  geom_histogram(bins = 35, position = "identity", alpha = 0.55, na.rm = TRUE) +
+  facet_wrap(~ CATEGORIA, scales = "free_x") +
+  labs(
+    title = "Depósito de seguridad por CATEGORÍA y Superhost",
+    x = "Depósito de seguridad",
+    y = "Frecuencia",
+    fill = "Superhost"
+  ) +
+  scale_x_continuous(labels = comma)
+```
